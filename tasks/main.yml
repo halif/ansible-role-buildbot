@@ -1,0 +1,107 @@
+---
+- name: Validate supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == "Debian"
+      - ansible_distribution in ["Ubuntu", "Debian"]
+    fail_msg: "This role supports Ubuntu and Debian only."
+
+- name: Validate required secrets and settings
+  ansible.builtin.assert:
+    that:
+      - not buildbot_install_worker or (buildbot_worker_password | length > 0)
+      - not buildbot_install_postgresql or (buildbot_db_password | length > 0)
+      - not (buildbot_nginx_enable_ssl | bool) or
+        ((buildbot_nginx_ssl_certificate | length > 0) and
+         (buildbot_nginx_ssl_certificate_key | length > 0))
+    fail_msg: "Set worker/database passwords and SSL certificate paths when those features are enabled."
+  no_log: true
+
+- name: Install system packages
+  ansible.builtin.apt:
+    name: "{{ buildbot_packages + (['postgresql', 'postgresql-contrib'] if buildbot_install_postgresql else []) + (['nginx'] if buildbot_install_nginx and buildbot_install_master else []) }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create Buildbot group
+  ansible.builtin.group:
+    name: "{{ buildbot_group }}"
+    system: true
+    state: present
+
+- name: Create Buildbot service account
+  ansible.builtin.user:
+    name: "{{ buildbot_user }}"
+    group: "{{ buildbot_group }}"
+    home: "{{ buildbot_home }}"
+    shell: /usr/sbin/nologin
+    system: true
+    create_home: true
+
+- name: Create Buildbot directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ buildbot_user }}"
+    group: "{{ buildbot_group }}"
+    mode: "0750"
+  loop:
+    - "{{ buildbot_home }}"
+    - "{{ buildbot_master_dir }}"
+    - "{{ buildbot_worker_dir }}"
+    - /opt/buildbot
+
+- name: Set Buildbot database URL for an externally managed PostgreSQL
+  ansible.builtin.set_fact:
+    _buildbot_effective_db_url: "{{ buildbot_db_url }}"
+  when:
+    - buildbot_install_master
+    - not buildbot_install_postgresql
+    - buildbot_db_url | length > 0
+  no_log: true
+
+- name: Install PostgreSQL database
+  ansible.builtin.import_tasks: database.yml
+  when: buildbot_install_postgresql and buildbot_install_master
+
+- name: Create Python virtual environment
+  ansible.builtin.command:
+    cmd: "python3 -m venv {{ buildbot_venv }}"
+    creates: "{{ buildbot_venv }}/bin/activate"
+
+- name: Install Buildbot packages
+  ansible.builtin.pip:
+    name:
+      - "buildbot=={{ buildbot_version }}"
+      - "buildbot-www=={{ buildbot_version }}"
+      - "buildbot-worker=={{ buildbot_version }}"
+      - "psycopg2-binary"
+    virtualenv: "{{ buildbot_venv }}"
+    virtualenv_command: "python3 -m venv"
+    state: present
+  when: buildbot_install_master or buildbot_install_worker
+  notify:
+    - Restart Buildbot master
+    - Restart Buildbot worker
+
+- name: Configure Buildbot master
+  ansible.builtin.import_tasks: master.yml
+  when: buildbot_install_master
+
+- name: Configure Buildbot worker
+  ansible.builtin.import_tasks: worker.yml
+  when: buildbot_install_worker
+
+- name: Configure Nginx reverse proxy
+  ansible.builtin.import_tasks: nginx.yml
+  when: buildbot_install_nginx and buildbot_install_master
+
+- name: Configure optional UFW rules
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop:
+    - "{{ buildbot_nginx_listen_port | string }}"
+  when: buildbot_manage_firewall | bool

@@ -1,0 +1,21 @@
+[Unit]
+Description=Buildbot worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ buildbot_user }}
+Group={{ buildbot_group }}
+WorkingDirectory={{ buildbot_worker_dir }}
+Environment="PATH={{ buildbot_venv }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
+ExecStart={{ buildbot_venv }}/bin/buildbot-worker start --nodaemon {{ buildbot_worker_dir }}
+ExecStop={{ buildbot_venv }}/bin/buildbot-worker stop {{ buildbot_worker_dir }}
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

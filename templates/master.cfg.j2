@@ -1,0 +1,54 @@
+# Buildbot master configuration managed by Ansible.
+from buildbot.plugins import util, worker, schedulers, steps
+from buildbot.plugins import reporters
+
+c = BuildmasterConfig = {}
+
+c['db'] = {'db_url': {{ _buildbot_effective_db_url | to_json }}}
+
+c['protocols'] = {
+    'pb': {'port': {{ buildbot_master_pb_port }}},
+}
+
+c['workers'] = [
+    worker.Worker({{ buildbot_worker_name | to_json }},
+                  {{ buildbot_worker_password | to_json }})
+] if {{ buildbot_install_worker | to_json }} else []
+
+c['change_source'] = []
+
+c['schedulers'] = [
+    schedulers.ForceScheduler(
+        name='force',
+        builderNames=[{{ buildbot_builder_name | to_json }}],
+    ),
+]
+
+c['builders'] = [
+    util.BuilderConfig(
+        name={{ buildbot_builder_name | to_json }},
+        workernames=[{{ buildbot_worker_name | to_json }}] if {{ buildbot_install_worker | to_json }} else [],
+        factory=util.BuildFactory(),
+    ),
+]
+
+# Minimal demonstration build step. Replace this with project-specific steps.
+c['builders'][0].factory.addStep(
+    steps.ShellCommand(command={{ buildbot_builder_command | to_json }},
+                       workdir={{ buildbot_builder_workdir | to_json }})
+)
+
+c['www'] = {
+    'port': {{ buildbot_master_web_port }},
+    'plugins': {
+        'waterfall_view': {},
+        'console_view': {},
+        'grid_view': {},
+    },
+    'allowed_origins': ['*'],
+}
+
+c['title'] = 'Buildbot'
+c['titleURL'] = '/'
+c['buildbotURL'] = 'http://{{ buildbot_nginx_server_name }}:{{ buildbot_nginx_listen_port }}/'
+c['db_poll_interval'] = 30

@@ -1,0 +1,34 @@
+---
+- name: Ensure PostgreSQL is enabled and running
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Create Buildbot PostgreSQL role
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: "{{ buildbot_db_user }}"
+    password: "{{ buildbot_db_password }}"
+    role_attr_flags: LOGIN
+    state: present
+  no_log: true
+
+- name: Create Buildbot PostgreSQL database
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: "{{ buildbot_db_name }}"
+    owner: "{{ buildbot_db_user }}"
+    encoding: UTF8
+    state: present
+
+- name: Set generated PostgreSQL connection URL fact
+  ansible.builtin.set_fact:
+    _buildbot_effective_db_url: >-
+      {{ buildbot_db_url if buildbot_db_url | length > 0 else
+      'postgresql+psycopg2://' ~ (buildbot_db_user | urlencode) ~ ':' ~
+      (buildbot_db_password | urlencode) ~ '@' ~ buildbot_db_host ~ ':' ~
+      (buildbot_db_port | string) ~ '/' ~ buildbot_db_name }}
+  no_log: true

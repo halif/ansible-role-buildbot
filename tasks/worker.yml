@@ -1,0 +1,42 @@
+---
+- name: Create Buildbot worker instance if absent
+  ansible.builtin.command:
+    argv:
+      - "{{ buildbot_venv }}/bin/buildbot-worker"
+      - create-worker
+      - "{{ buildbot_worker_dir }}"
+      - "{{ buildbot_master_host }}"
+      - "{{ buildbot_worker_name }}"
+      - "{{ buildbot_worker_password }}"
+  args:
+    creates: "{{ buildbot_worker_dir }}/buildbot.tac"
+  become: true
+  become_user: "{{ buildbot_user }}"
+  no_log: true
+
+- name: Ensure worker configuration is owned by Buildbot
+  ansible.builtin.file:
+    path: "{{ buildbot_worker_dir }}"
+    state: directory
+    owner: "{{ buildbot_user }}"
+    group: "{{ buildbot_group }}"
+    recurse: true
+    mode: "0750"
+
+- name: Install Buildbot worker systemd unit
+  ansible.builtin.template:
+    src: buildbot-worker.service.j2
+    dest: /etc/systemd/system/buildbot-worker.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart Buildbot worker
+
+- name: Enable and start Buildbot worker
+  ansible.builtin.systemd:
+    name: buildbot-worker
+    enabled: true
+    state: started
+    daemon_reload: true

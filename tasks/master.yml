@@ -1,0 +1,51 @@
+---
+- name: Create Buildbot master instance if absent
+  ansible.builtin.command:
+    argv:
+      - "{{ buildbot_venv }}/bin/buildbot"
+      - create-master
+      - "--db={{ _buildbot_effective_db_url }}"
+      - "{{ buildbot_master_dir }}"
+  args:
+    creates: "{{ buildbot_master_dir }}/master.cfg"
+  become: true
+  become_user: "{{ buildbot_user }}"
+  no_log: true
+
+- name: Deploy Buildbot master configuration
+  ansible.builtin.template:
+    src: master.cfg.j2
+    dest: "{{ buildbot_master_dir }}/master.cfg"
+    owner: "{{ buildbot_user }}"
+    group: "{{ buildbot_group }}"
+    mode: "0640"
+  notify: Restart Buildbot master
+  no_log: true
+
+- name: Validate Buildbot master configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ buildbot_venv }}/bin/buildbot"
+      - checkconfig
+      - "{{ buildbot_master_dir }}"
+  become: true
+  become_user: "{{ buildbot_user }}"
+  changed_when: false
+
+- name: Install Buildbot master systemd unit
+  ansible.builtin.template:
+    src: buildbot-master.service.j2
+    dest: /etc/systemd/system/buildbot-master.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart Buildbot master
+
+- name: Enable and start Buildbot master
+  ansible.builtin.systemd:
+    name: buildbot-master
+    enabled: true
+    state: started
+    daemon_reload: true
