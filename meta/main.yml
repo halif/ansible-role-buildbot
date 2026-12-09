@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  role_name: buildbot
+  author: your-name
+  description: Install and configure Buildbot master and worker on Debian/Ubuntu with PostgreSQL and Nginx.
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []
