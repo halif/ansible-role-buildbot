@@ -22,8 +22,8 @@ platforms:
     capabilities:
       - SYS_ADMIN
     exposed_ports:
-      - 8010
-      - 9989
+      - "8010"
+      - "9989"
     published_ports:
       - "127.0.0.1:8010:8010"
       - "127.0.0.1:9989:9989"
