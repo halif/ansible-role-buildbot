@@ -2,8 +2,8 @@
 - name: Validate supported operating system
   ansible.builtin.assert:
     that:
-      - ansible_os_family == "Debian"
-      - ansible_distribution in ["Ubuntu", "Debian"]
+      - ansible_facts["os_family"] == "Debian"
+      - ansible_facts["distribution"] in ["Ubuntu", "Debian"]
     fail_msg: "This role supports Ubuntu and Debian only."
 
 - name: Validate required secrets and settings
