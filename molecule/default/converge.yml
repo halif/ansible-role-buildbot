@@ -10,4 +10,4 @@
     buildbot_install_postgresql: false
 
   roles:
-    - role: ansible-role-buildbot
+    - role: buildbot
