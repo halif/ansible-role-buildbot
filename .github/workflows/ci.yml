@@ -101,7 +101,31 @@ jobs:
           ln -s "$GITHUB_WORKSPACE" \
             "$HOME/.ansible/roles/ansible-role-buildbot"
 
-      - name: Run Molecule tests
+      - name: Run Molecule converge
         env:
           MOLECULE_DISTRO: ${{ matrix.image }}
-        run: molecule test -s default
+        run: molecule converge -s default
+
+      - name: Diagnose Buildbot master
+        if: always()
+        run: |
+          docker ps -a
+          docker exec buildbot systemctl is-active buildbot-master || true
+          docker exec buildbot systemctl status buildbot-master --no-pager -l || true
+          docker exec buildbot journalctl -u buildbot-master -n 100 --no-pager || true
+
+      - name: Run Molecule idempotence
+        env:
+          MOLECULE_DISTRO: ${{ matrix.image }}
+        run: molecule idempotence -s default
+
+      - name: Run Molecule verify
+        env:
+          MOLECULE_DISTRO: ${{ matrix.image }}
+        run: molecule verify -s default
+
+      - name: Run Molecule cleanup
+        if: always()
+        env:
+          MOLECULE_DISTRO: ${{ matrix.image }}
+        run: molecule cleanup -s default
