@@ -1,3 +1,4 @@
+
 ---
 - name: Create Buildbot master instance if absent
   ansible.builtin.command:
@@ -48,4 +49,3 @@
     name: buildbot-master
     enabled: true
     state: started
-    daemon_reload: true

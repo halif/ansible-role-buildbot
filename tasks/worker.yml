@@ -1,3 +1,4 @@
+
 ---
 - name: Create Buildbot worker instance if absent
   ansible.builtin.command:
@@ -16,12 +17,11 @@
 
 - name: Ensure worker configuration is owned by Buildbot
   ansible.builtin.file:
-    path: "{{ buildbot_worker_dir }}"
-    state: directory
+    path: "{{ buildbot_worker_dir }}/buildbot.tac"
+    state: file
     owner: "{{ buildbot_user }}"
     group: "{{ buildbot_group }}"
-    recurse: true
-    mode: "0750"
+    mode: "0640"
 
 - name: Install Buildbot worker systemd unit
   ansible.builtin.template:
@@ -39,4 +39,3 @@
     name: buildbot-worker
     enabled: true
     state: started
-    daemon_reload: true
