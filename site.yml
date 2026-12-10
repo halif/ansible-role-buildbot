@@ -3,4 +3,4 @@
   hosts: buildbot
   become: true
   roles:
-    - role: ansible-role-buildbot
+    - role: buildbot
