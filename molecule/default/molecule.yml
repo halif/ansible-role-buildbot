@@ -8,17 +8,12 @@ driver:
   name: docker
 
 platforms:
-  - name: buildbot-${MOLECULE_DISTRO:-ubuntu2404}
+  - name: buildbot
     image: ${MOLECULE_DISTRO:-geerlingguy/docker-ubuntu2404-ansible:latest}
     pre_build_image: true
     privileged: true
-    command: ${MOLECULE_DOCKER_COMMAND:-/sbin/init}
+    command: /sbin/init
     cgroupns_mode: host
-    volumes:
-      - /sys/fs/cgroup:/sys/fs/cgroup:rw
-    tmpfs:
-      - /run
-      - /run/lock
     capabilities:
       - SYS_ADMIN
     exposed_ports:
@@ -27,6 +22,11 @@ platforms:
     published_ports:
       - "127.0.0.1:8010:8010"
       - "127.0.0.1:9989:9989"
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /run/lock
 
 provisioner:
   name: ansible
