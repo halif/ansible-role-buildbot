@@ -1,4 +1,3 @@
-
 ---
 - name: Create Buildbot master instance if absent
   ansible.builtin.command:
