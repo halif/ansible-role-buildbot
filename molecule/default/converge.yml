@@ -1,0 +1,13 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+
+  vars:
+    buildbot_install_master: false
+    buildbot_install_worker: false
+    buildbot_install_nginx: false
+    buildbot_install_postgresql: false
+
+  roles:
+    - role: ansible-role-buildbot
