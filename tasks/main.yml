@@ -28,9 +28,9 @@
       {{
         buildbot_packages
         + (
-            ['postgresql', 'postgresql-contrib']
+            ['postgresql', 'postgresql-contrib', 'python3-psycopg2']
             if buildbot_install_postgresql else []
-          )
+         )
         + (
             ['nginx']
             if buildbot_install_nginx and buildbot_install_master
