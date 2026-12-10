@@ -43,7 +43,7 @@ jobs:
           ansible-galaxy collection install -r requirements.yml
 
       - name: YAML lint
-        run: .config/yamllint.yml .
+        run: yamllint -c .config/yamllint.yml .
 
       - name: Ansible lint
         run: ansible-lint .
