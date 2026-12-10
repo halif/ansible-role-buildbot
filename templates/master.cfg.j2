@@ -1,3 +1,4 @@
+
 # Buildbot master configuration managed by Ansible.
 from buildbot.plugins import util, worker, schedulers, steps
 from buildbot.plugins import reporters
@@ -11,9 +12,11 @@ c['protocols'] = {
 }
 
 c['workers'] = [
-    worker.Worker({{ buildbot_worker_name | to_json }},
-                  {{ buildbot_worker_password | to_json }})
-] if {{ buildbot_install_worker | to_json }} else []
+    worker.Worker(
+        {{ buildbot_worker_name | to_json }},
+        {{ buildbot_worker_password | to_json }}
+    )
+] if {{ buildbot_install_worker | bool | ternary('True', 'False') }} else []
 
 c['change_source'] = []
 
@@ -27,15 +30,19 @@ c['schedulers'] = [
 c['builders'] = [
     util.BuilderConfig(
         name={{ buildbot_builder_name | to_json }},
-        workernames=[{{ buildbot_worker_name | to_json }}] if {{ buildbot_install_worker | to_json }} else [],
+        workernames=[
+            {{ buildbot_worker_name | to_json }}
+        ] if {{ buildbot_install_worker | bool | ternary('True', 'False') }} else [],
         factory=util.BuildFactory(),
     ),
 ]
 
 # Minimal demonstration build step. Replace this with project-specific steps.
 c['builders'][0].factory.addStep(
-    steps.ShellCommand(command={{ buildbot_builder_command | to_json }},
-                       workdir={{ buildbot_builder_workdir | to_json }})
+    steps.ShellCommand(
+        command={{ buildbot_builder_command | to_json }},
+        workdir={{ buildbot_builder_workdir | to_json }}
+    )
 )
 
 c['www'] = {
