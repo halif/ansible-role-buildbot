@@ -1,6 +1,0 @@
----
-- name: Deploy Buildbot
-  hosts: buildbot
-  become: true
-  roles:
-    - role: buildbot
