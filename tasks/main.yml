@@ -11,15 +11,36 @@
     that:
       - not buildbot_install_worker or (buildbot_worker_password | length > 0)
       - not buildbot_install_postgresql or (buildbot_db_password | length > 0)
-      - not (buildbot_nginx_enable_ssl | bool) or
-        ((buildbot_nginx_ssl_certificate | length > 0) and
-         (buildbot_nginx_ssl_certificate_key | length > 0))
-    fail_msg: "Set worker/database passwords and SSL certificate paths when those features are enabled."
+      - >-
+        not (buildbot_nginx_enable_ssl | bool) or
+        (
+          (buildbot_nginx_ssl_certificate | length > 0) and
+          (buildbot_nginx_ssl_certificate_key | length > 0)
+        )
+    fail_msg: >-
+      Set worker/database passwords and SSL certificate paths
+      when those features are enabled.
   no_log: true
+
+- name: Build system package list
+  ansible.builtin.set_fact:
+    _buildbot_system_packages: >-
+      {{
+        buildbot_packages
+        + (
+            ['postgresql', 'postgresql-contrib']
+            if buildbot_install_postgresql else []
+          )
+        + (
+            ['nginx']
+            if buildbot_install_nginx and buildbot_install_master
+            else []
+          )
+      }}
 
 - name: Install system packages
   ansible.builtin.apt:
-    name: "{{ buildbot_packages + (['postgresql', 'postgresql-contrib'] if buildbot_install_postgresql else []) + (['nginx'] if buildbot_install_nginx and buildbot_install_master else []) }}"
+    name: "{{ _buildbot_system_packages }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -76,7 +97,7 @@
       - "buildbot=={{ buildbot_version }}"
       - "buildbot-www=={{ buildbot_version }}"
       - "buildbot-worker=={{ buildbot_version }}"
-      - "psycopg2-binary"
+      - psycopg2-binary
     virtualenv: "{{ buildbot_venv }}"
     virtualenv_command: "python3 -m venv"
     state: present
