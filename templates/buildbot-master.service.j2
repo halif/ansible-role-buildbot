@@ -13,7 +13,6 @@ Group={{ buildbot_group }}
 WorkingDirectory={{ buildbot_master_dir }}
 Environment="PATH={{ buildbot_venv }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
 ExecStart={{ buildbot_venv }}/bin/buildbot start --nodaemon {{ buildbot_master_dir }}
-ExecStop={{ buildbot_venv }}/bin/buildbot stop {{ buildbot_master_dir }}
 Restart=on-failure
 RestartSec=5
 UMask=0027
