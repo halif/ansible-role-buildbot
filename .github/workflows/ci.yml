@@ -112,35 +112,61 @@ jobs:
           echo "=== Docker containers ==="
           docker ps -a
 
+          if ! docker inspect buildbot >/dev/null 2>&1; then
+            echo "Container buildbot does not exist."
+            exit 0
+          fi
+
+          echo "=== Container state ==="
+          docker inspect buildbot \
+            --format 'Status={{.State.Status}} Running={{.State.Running}} ExitCode={{.State.ExitCode}}'
+
+          if ! docker inspect buildbot \
+            --format '{{.State.Running}}' | grep -q true; then
+            echo "Container buildbot is not running."
+            docker logs buildbot || true
+            exit 0
+          fi
+
           docker exec buildbot sh -lc '
-            echo "=== systemd service ==="
+            echo "=== Buildbot version ==="
+            /opt/buildbot/venv/bin/buildbot --version || true
+
+            echo "=== systemd service state ==="
             systemctl show buildbot-master \
               -p ActiveState \
               -p SubState \
               -p Result \
               -p ExecMainCode \
               -p ExecMainStatus \
-              -p MainPID
+              -p MainPID || true
+
+            echo "=== systemd unit ==="
+            cat /etc/systemd/system/buildbot-master.service || true
 
             echo "=== Buildbot processes ==="
             ps -ef | grep -E "[b]uildbot|[t]wistd" || true
 
             echo "=== Master directory ==="
-            ls -lah /var/lib/buildbot/master
+            ls -lah /var/lib/buildbot/master || true
 
-            echo "=== Buildbot logs ==="
+            echo "=== Buildbot log files ==="
             find /var/lib/buildbot/master \
-              -maxdepth 1 \
+              -maxdepth 2 \
               -type f \
               \( -name "twistd.log" -o -name "twisted.log" \) \
               -print \
               -exec tail -n 150 {} \;
+
+            echo "=== Master PID file ==="
+            cat /var/lib/buildbot/master/twistd.pid 2>/dev/null || true
 
             echo "=== systemd journal ==="
             journalctl -u buildbot-master \
               -n 150 \
               --no-pager || true
           '
+
       - name: Run Molecule idempotence
         env:
           MOLECULE_DISTRO: ${{ matrix.image }}
