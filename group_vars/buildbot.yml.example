@@ -1,0 +1,14 @@
+---
+buildbot_install_master: true
+buildbot_install_worker: true
+buildbot_install_postgresql: true
+buildbot_install_nginx: true
+
+buildbot_nginx_server_name: ci.example.net
+
+# Encrypt this file with: ansible-vault encrypt group_vars/buildbot.yml
+buildbot_db_password: "CHANGE_ME_DATABASE_PASSWORD"
+buildbot_worker_password: "CHANGE_ME_WORKER_PASSWORD"
+
+# Optional: create a real Buildbot admin user using the supported auth configuration
+# in your own master.cfg extension; credentials are not enabled by this minimal role.

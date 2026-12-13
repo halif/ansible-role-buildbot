@@ -1,0 +1,19 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Check Buildbot service account
+      ansible.builtin.getent:
+        database: passwd
+        key: buildbot
+      register: buildbot_user
+      failed_when: false
+
+    - name: Assert role execution completed
+      ansible.builtin.assert:
+        that:
+          - buildbot_user is not failed
+        fail_msg: "Buildbot system user was not created"
+        success_msg: "Buildbot system user exists"

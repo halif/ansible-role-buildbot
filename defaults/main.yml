@@ -1,0 +1,56 @@
+---
+# Buildbot release. Keep master, www and worker versions aligned.
+buildbot_version: "4.3.0"
+
+buildbot_install_master: true
+buildbot_install_worker: true
+buildbot_install_postgresql: true
+buildbot_install_nginx: true
+
+buildbot_user: buildbot
+buildbot_group: buildbot
+buildbot_home: /var/lib/buildbot
+buildbot_master_dir: "{{ buildbot_home }}/master"
+buildbot_worker_dir: "{{ buildbot_home }}/worker"
+buildbot_venv: /opt/buildbot/venv
+
+buildbot_master_host: "127.0.0.1"
+buildbot_master_pb_port: 9989
+buildbot_master_web_port: 8010
+buildbot_worker_name: worker01
+# Set in inventory/group_vars using Ansible Vault. Must be non-empty when worker enabled.
+buildbot_worker_password: ""
+
+buildbot_db_name: buildbot
+buildbot_db_user: buildbot
+buildbot_db_password: ""
+buildbot_db_host: "127.0.0.1"
+buildbot_db_port: 5432
+buildbot_db_url: ""  # Optional override; otherwise generated from the variables above.
+
+buildbot_nginx_server_name: "_"
+buildbot_nginx_listen_port: 80
+buildbot_nginx_enable_ssl: false
+buildbot_nginx_ssl_certificate: ""
+buildbot_nginx_ssl_certificate_key: ""
+
+buildbot_admin_user: ""
+buildbot_admin_password: ""
+buildbot_admin_email: "buildbot@localhost"
+
+buildbot_worker_properties: {}
+buildbot_builder_name: "runtests"
+buildbot_builder_workdir: "build"
+buildbot_builder_command: "echo 'Configure your build steps in master.cfg'"
+
+buildbot_packages:
+  - ca-certificates
+  - python3
+  - python3-venv
+  - python3-dev
+  - build-essential
+  - libpq-dev
+  - git
+  - curl
+
+buildbot_manage_firewall: false

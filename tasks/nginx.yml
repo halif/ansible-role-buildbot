@@ -1,0 +1,28 @@
+---
+- name: Install Nginx site configuration
+  ansible.builtin.template:
+    src: nginx-buildbot.conf.j2
+    dest: /etc/nginx/sites-available/buildbot
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Enable Buildbot Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/buildbot
+    dest: /etc/nginx/sites-enabled/buildbot
+    state: link
+  notify: Reload Nginx
+
+- name: Disable default Nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Nginx
+
+- name: Ensure Nginx is enabled and running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

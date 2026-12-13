@@ -1,0 +1,184 @@
+---
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - dev
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buildbot-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ansible tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install ansible-core ansible-lint yamllint
+
+      - name: Install Ansible collections
+        run: |
+          ansible-galaxy collection install -r requirements.yml
+
+      - name: Make role available to Ansible
+        run: |
+          mkdir -p "$HOME/.ansible/roles"
+          ln -s "$GITHUB_WORKSPACE" \
+            "$HOME/.ansible/roles/ansible-role-buildbot"
+
+      - name: Run yamllint
+        run: yamllint -c .config/yamllint.yml .
+
+      - name: Run ansible-lint
+        run: ansible-lint -c .config/ansible-lint.yml .
+
+  molecule:
+    name: Molecule / ${{ matrix.distro }}
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: Ubuntu 24.04
+            image: geerlingguy/docker-ubuntu2404-ansible:latest
+
+          - distro: Debian 12
+            image: geerlingguy/docker-debian12-ansible:latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Molecule and Docker driver
+        run: |
+          python -m pip install --upgrade pip
+          pip install \
+            ansible-core \
+            molecule \
+            "molecule-plugins[docker]" \
+            docker
+
+      - name: Install Ansible collections
+        run: |
+          ansible-galaxy collection install -r requirements.yml
+          ansible-galaxy collection install \
+            -r molecule/requirements.yml
+
+      - name: Make role available to Ansible
+        run: |
+          mkdir -p "$HOME/.ansible/roles"
+          ln -s "$GITHUB_WORKSPACE" \
+            "$HOME/.ansible/roles/ansible-role-buildbot"
+
+      - name: Run Molecule converge
+        env:
+          MOLECULE_DISTRO: ${{ matrix.image }}
+        run: molecule converge -s default
+
+      - name: Diagnose Buildbot master
+        if: always()
+        run: |
+          echo "=== Docker containers ==="
+          docker ps -a
+
+          if ! docker inspect buildbot >/dev/null 2>&1; then
+            echo "Container buildbot does not exist."
+            exit 0
+          fi
+
+          echo "=== Container state ==="
+          docker inspect buildbot \
+            --format 'Status={{.State.Status}} Running={{.State.Running}} ExitCode={{.State.ExitCode}}'
+
+          if ! docker inspect buildbot \
+            --format '{{.State.Running}}' | grep -q true; then
+            echo "Container buildbot is not running."
+            docker logs buildbot || true
+            exit 0
+          fi
+
+          docker exec buildbot sh -lc '
+            echo "=== Buildbot version ==="
+            /opt/buildbot/venv/bin/buildbot --version || true
+
+            echo "=== systemd service state ==="
+            systemctl show buildbot-master \
+              -p ActiveState \
+              -p SubState \
+              -p Result \
+              -p ExecMainCode \
+              -p ExecMainStatus \
+              -p MainPID || true
+
+            echo "=== systemd unit ==="
+            cat /etc/systemd/system/buildbot-master.service || true
+
+            echo "=== Buildbot processes ==="
+            ps -ef | grep -E "[b]uildbot|[t]wistd" || true
+
+            echo "=== Master directory ==="
+            ls -lah /var/lib/buildbot/master || true
+
+            echo "=== Buildbot log files ==="
+            find /var/lib/buildbot/master \
+              -maxdepth 2 \
+              -type f \
+              \( -name "twistd.log" -o -name "twisted.log" \) \
+              -print \
+              -exec tail -n 150 {} \;
+
+            echo "=== Master PID file ==="
+            cat /var/lib/buildbot/master/twistd.pid 2>/dev/null || true
+
+            echo "=== systemd journal ==="
+            journalctl -u buildbot-master \
+              -n 150 \
+              --no-pager || true
+          '
+
+      - name: Run Molecule idempotence
+        env:
+          MOLECULE_DISTRO: ${{ matrix.image }}
+        run: molecule idempotence -s default
+
+      - name: Run Molecule verify
+        env:
+          MOLECULE_DISTRO: ${{ matrix.image }}
+        run: molecule verify -s default
+
+      - name: Destroy Molecule environment
+        if: always()
+        env:
+          MOLECULE_DISTRO: ${{ matrix.image }}
+        run: molecule destroy -s default

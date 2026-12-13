@@ -1,0 +1,26 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart Buildbot master
+  ansible.builtin.systemd:
+    name: buildbot-master
+    state: restarted
+  when: buildbot_install_master | bool
+
+- name: Restart Buildbot worker
+  ansible.builtin.systemd:
+    name: buildbot-worker
+    state: restarted
+  when: buildbot_install_worker | bool
+
+- name: Reload Nginx
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  notify: Apply Nginx reload
+
+- name: Apply Nginx reload
+  ansible.builtin.service:
+    name: nginx
+    state: reloaded
