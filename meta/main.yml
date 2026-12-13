@@ -16,7 +16,7 @@ galaxy_info:
 
   galaxy_tags:
     - buildbot
-    - ci/cd
+    - ci_cd
     - automation
     - devops
     - ubuntu
