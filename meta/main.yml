@@ -1,5 +1,7 @@
 galaxy_info:
   role_name: buildbot
+  author: halif
+  namespace: halif
   description: Install and configure Buildbot CI with PostgreSQL and Nginx
   license: MIT
   min_ansible_version: "2.15"
