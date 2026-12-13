@@ -97,6 +97,9 @@
       - "buildbot=={{ buildbot_version }}"
       - "buildbot-www=={{ buildbot_version }}"
       - "buildbot-worker=={{ buildbot_version }}"
+      - "buildbot-waterfall-view=={{ buildbot_version }}"
+      - "buildbot-console-view=={{ buildbot_version }}"
+      - "buildbot-grid-view=={{ buildbot_version }}"
       - psycopg2-binary
     virtualenv: "{{ buildbot_venv }}"
     virtualenv_command: "python3 -m venv"
