@@ -15,12 +15,16 @@
     state: restarted
   when: buildbot_install_worker | bool
 
-- name: Reload Nginx
-  ansible.builtin.command: nginx -t
+- name: Validate Nginx configuration
+  ansible.builtin.command:
+    argv:
+      - nginx
+      - -t
   changed_when: false
-  notify: Apply Nginx reload
+  listen: Reload Nginx
 
 - name: Apply Nginx reload
   ansible.builtin.service:
     name: nginx
     state: reloaded
+  listen: Reload Nginx
