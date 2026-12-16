@@ -2,9 +2,19 @@
 - name: Validate supported operating system
   ansible.builtin.assert:
     that:
-      - ansible_facts["os_family"] == "Debian"
-      - ansible_facts["distribution"] in ["Ubuntu", "Debian"]
-    fail_msg: "This role supports Ubuntu and Debian only."
+      - >-
+        (
+          ansible_facts["os_family"] == "Debian"
+          and ansible_facts["distribution"] in ["Ubuntu", "Debian"]
+        )
+        or
+        (
+          ansible_facts["os_family"] == "RedHat"
+          and ansible_facts["distribution"] == "Rocky"
+          and ansible_facts["distribution_major_version"] == "9"
+        )
+    fail_msg: >-
+      This role supports Ubuntu 24.04, Debian 12 and Rocky Linux 9 only.
 
 - name: Validate required secrets and settings
   ansible.builtin.assert:
@@ -22,15 +32,39 @@
       when those features are enabled.
   no_log: true
 
+- name: Validate firewall backend
+  ansible.builtin.assert:
+    that:
+      - >-
+        not (buildbot_manage_firewall | bool)
+        or ansible_facts["os_family"] == "Debian"
+    fail_msg: >-
+      Firewall management currently supports UFW on Debian-family systems only.
+      Disable buildbot_manage_firewall on Rocky Linux.
+
+- name: Update APT package cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts["os_family"] == "Debian"
+
 - name: Build system package list
   ansible.builtin.set_fact:
     _buildbot_system_packages: >-
       {{
-        buildbot_packages
+        (
+          buildbot_packages
+          if ansible_facts["os_family"] == "Debian"
+          else buildbot_redhat_packages
+        )
         + (
-            ['postgresql', 'postgresql-contrib', 'python3-psycopg2']
+            (
+              ['postgresql', 'postgresql-contrib', 'python3-psycopg2']
+              if ansible_facts["os_family"] == "Debian"
+              else ['postgresql-server', 'postgresql-contrib', 'python3-psycopg2']
+            )
             if buildbot_install_postgresql else []
-         )
+          )
         + (
             ['nginx']
             if buildbot_install_nginx and buildbot_install_master
@@ -39,11 +73,9 @@
       }}
 
 - name: Install system packages
-  ansible.builtin.apt:
+  ansible.builtin.package:
     name: "{{ _buildbot_system_packages }}"
     state: present
-    update_cache: true
-    cache_valid_time: 3600
 
 - name: Create Buildbot group
   ansible.builtin.group:
@@ -128,4 +160,6 @@
     proto: tcp
   loop:
     - "{{ buildbot_nginx_listen_port | string }}"
-  when: buildbot_manage_firewall | bool
+  when:
+    - buildbot_manage_firewall | bool
+    - ansible_facts["os_family"] == "Debian"

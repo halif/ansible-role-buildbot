@@ -13,6 +13,9 @@ galaxy_info:
     - name: Debian
       versions:
         - bookworm
+    - name: Rocky
+      versions:
+        - "9"
 
   galaxy_tags:
     - buildbot
