@@ -36,7 +36,7 @@ provisioner:
       callbacks_enabled: profile_tasks
   inventory:
     host_vars:
-      buildbot-${MOLECULE_DISTRO:-ubuntu2404}:
+      buildbot:
         ansible_user: root
 
 verifier:

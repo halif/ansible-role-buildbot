@@ -70,6 +70,12 @@
             if buildbot_install_nginx and buildbot_install_master
             else []
           )
+        + (
+            ['firewalld']
+            if buildbot_manage_firewall | bool
+            and ansible_facts["os_family"] == "RedHat"
+            else []
+          )
       }}
 
 - name: Install system packages
@@ -153,13 +159,44 @@
   ansible.builtin.import_tasks: nginx.yml
   when: buildbot_install_nginx and buildbot_install_master
 
+- name: Ensure firewalld is enabled and running
+  ansible.builtin.service:
+    name: firewalld
+    state: started
+    enabled: true
+  when:
+    - buildbot_manage_firewall | bool
+    - ansible_facts["os_family"] == "RedHat"
+
+- name: Configure firewalld rules
+  ansible.posix.firewalld:
+    port: "{{ item }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: >-
+    {{
+      (
+        [buildbot_nginx_listen_port | string]
+        + (['443'] if buildbot_nginx_enable_ssl | bool else [])
+      ) | unique | list
+    }}
+  when:
+    - buildbot_manage_firewall | bool
+    - ansible_facts["os_family"] == "RedHat"
+
 - name: Configure optional UFW rules
   community.general.ufw:
     rule: allow
     port: "{{ item }}"
     proto: tcp
-  loop:
-    - "{{ buildbot_nginx_listen_port | string }}"
+  loop: >-
+    {{
+      (
+        [buildbot_nginx_listen_port | string]
+        + (['443'] if buildbot_nginx_enable_ssl | bool else [])
+      ) | unique | list
+    }}
   when:
     - buildbot_manage_firewall | bool
     - ansible_facts["os_family"] == "Debian"
