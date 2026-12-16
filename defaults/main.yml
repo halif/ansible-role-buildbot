@@ -65,6 +65,6 @@ buildbot_redhat_packages:
   - openssl-devel
   - libffi-devel
   - git
-  - curl
+  - curl-minimal
 
 buildbot_manage_firewall: false

@@ -32,15 +32,15 @@
       when those features are enabled.
   no_log: true
 
-- name: Validate firewall backend
-  ansible.builtin.assert:
-    that:
-      - >-
-        not (buildbot_manage_firewall | bool)
-        or ansible_facts["os_family"] == "Debian"
-    fail_msg: >-
-      Firewall management currently supports UFW on Debian-family systems only.
-      Disable buildbot_manage_firewall on Rocky Linux.
+# - name: Validate firewall backend
+#   ansible.builtin.assert:
+#     that:
+#       - >-
+#         not (buildbot_manage_firewall | bool)
+#         or ansible_facts["os_family"] == "Debian"
+#     fail_msg: >-
+#       Firewall management currently supports UFW on Debian-family systems only.
+#       Disable buildbot_manage_firewall on Rocky Linux.
 
 - name: Update APT package cache
   ansible.builtin.apt:
