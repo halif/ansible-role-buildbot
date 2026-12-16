@@ -116,6 +116,46 @@ jobs:
         env:
           MOLECULE_DISTRO: ${{ matrix.image }}
         run: molecule idempotence -s default
+      - name: Diagnose Buildbot master after failure
+        if: failure()
+        run: |
+          echo "=== Docker containers ==="
+          docker ps -a
+
+          if ! docker inspect buildbot >/dev/null 2>&1; then
+            echo "Container buildbot does not exist."
+            exit 0
+          fi
+
+          docker exec buildbot sh -lc '
+            echo "=== Buildbot master status ==="
+            systemctl status buildbot-master --no-pager || true
+
+            echo "=== systemd properties ==="
+            systemctl show buildbot-master \
+              -p ActiveState \
+              -p SubState \
+              -p Result \
+              -p ExecMainCode \
+              -p ExecMainStatus \
+              -p MainPID || true
+
+            echo "=== Master journal ==="
+            journalctl -u buildbot-master \
+              -n 200 --no-pager || true
+
+            echo "=== Buildbot log ==="
+            find /var/lib/buildbot/master \
+              -maxdepth 2 \
+              -name "twistd.log" \
+              -exec tail -n 200 {} \;
+
+            echo "=== Buildbot processes ==="
+            ps -ef | grep -E "[b]uildbot|[t]wistd" || true
+
+            echo "=== SELinux status ==="
+            getenforce || true
+          ' || true
 
       - name: Run Molecule verify
         env:

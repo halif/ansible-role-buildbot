@@ -48,7 +48,7 @@
   changed_when: false
   when:
     - ansible_facts["os_family"] == "RedHat"
-    - (ansible_selinux.status | default('disabled')) == "enabled"
+    - (ansible_facts.get("selinux", {}).get("status", "disabled")) == "enabled"
 
 - name: Allow Nginx network connections through SELinux
   ansible.builtin.command:
@@ -59,7 +59,7 @@
       - "on"
   when:
     - ansible_facts["os_family"] == "RedHat"
-    - (ansible_selinux.status | default('disabled')) == "enabled"
+    - (ansible_facts.get("selinux", {}).get("status", "disabled")) == "enabled"
     - "'--> on' not in _buildbot_selinux_nginx_network.stdout"
   changed_when: true
 
