@@ -38,6 +38,7 @@ provisioner:
     host_vars:
       buildbot:
         ansible_user: root
+        buildbot_nginx_server_name: localhost
 
 verifier:
   name: ansible
