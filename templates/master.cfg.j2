@@ -57,4 +57,9 @@ c['www'] = {
 
 c['title'] = 'Buildbot'
 c['titleURL'] = '/'
+
+{% if buildbot_nginx_enable_ssl | bool %}
+c['buildbotURL'] = 'https://{{ buildbot_nginx_server_name }}/'
+{% else %}
 c['buildbotURL'] = 'http://{{ buildbot_nginx_server_name }}:{{ buildbot_nginx_listen_port }}/'
+{% endif %}
