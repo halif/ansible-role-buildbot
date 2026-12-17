@@ -1,8 +1,24 @@
 ---
+- name: Validate Nginx server name on Rocky Linux
+  ansible.builtin.assert:
+    that:
+      - buildbot_nginx_server_name | length > 0
+      - buildbot_nginx_server_name != "_"
+    fail_msg: >-
+      Set buildbot_nginx_server_name to a real hostname when using Nginx
+      on Rocky Linux. The default Nginx configuration already provides
+      a catch-all server.
+  when: ansible_facts["os_family"] == "RedHat"
+
 - name: Install Nginx site configuration
   ansible.builtin.template:
     src: nginx-buildbot.conf.j2
-    dest: /etc/nginx/sites-available/buildbot
+    dest: >-
+      {{
+        '/etc/nginx/sites-available/buildbot'
+        if ansible_facts["os_family"] == "Debian"
+        else '/etc/nginx/conf.d/buildbot.conf'
+      }}
     owner: root
     group: root
     mode: "0644"
@@ -13,13 +29,39 @@
     src: /etc/nginx/sites-available/buildbot
     dest: /etc/nginx/sites-enabled/buildbot
     state: link
+  when: ansible_facts["os_family"] == "Debian"
   notify: Reload Nginx
 
 - name: Disable default Nginx site
   ansible.builtin.file:
     path: /etc/nginx/sites-enabled/default
     state: absent
+  when: ansible_facts["os_family"] == "Debian"
   notify: Reload Nginx
+
+- name: Check SELinux Nginx network connection boolean
+  ansible.builtin.command:
+    argv:
+      - getsebool
+      - httpd_can_network_connect
+  register: _buildbot_selinux_nginx_network
+  changed_when: false
+  when:
+    - ansible_facts["os_family"] == "RedHat"
+    - (ansible_facts.get("selinux", {}).get("status", "disabled")) == "enabled"
+
+- name: Allow Nginx network connections through SELinux
+  ansible.builtin.command:
+    argv:
+      - setsebool
+      - -P
+      - httpd_can_network_connect
+      - "on"
+  when:
+    - ansible_facts["os_family"] == "RedHat"
+    - (ansible_facts.get("selinux", {}).get("status", "disabled")) == "enabled"
+    - "'--> on' not in _buildbot_selinux_nginx_network.stdout"
+  changed_when: true
 
 - name: Ensure Nginx is enabled and running
   ansible.builtin.service:
