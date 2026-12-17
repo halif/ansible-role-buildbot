@@ -67,6 +67,7 @@ jobs:
 
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - distro: Ubuntu 24.04
@@ -108,19 +109,14 @@ jobs:
           ln -s "$GITHUB_WORKSPACE" \
             "$HOME/.ansible/roles/ansible-role-buildbot"
 
-      - name: Run Molecule converge
+      - name: Run Molecule test
+        id: molecule_test
         env:
           MOLECULE_DISTRO: ${{ matrix.image }}
-        run: molecule converge -s default
+        run: molecule test -s default --destroy=never
 
-      - name: Run Molecule idempotence
-        id: idempotence
-        env:
-          MOLECULE_DISTRO: ${{ matrix.image }}
-        run: molecule idempotence -s default
-
-      - name: Diagnose Buildbot master after idempotence failure
-        if: failure() && steps.idempotence.outcome == 'failure'
+      - name: Diagnose Buildbot master after Molecule failure
+        if: failure() && steps.molecule_test.outcome == 'failure'
         run: |
           echo "=== Docker containers ==="
           docker ps -a
@@ -130,19 +126,25 @@ jobs:
             exit 0
           fi
 
+          echo "=== Container state ==="
+          docker inspect buildbot \
+            --format 'Status={{.State.Status}} Running={{.State.Running}} ExitCode={{.State.ExitCode}}'
+
           RUNNING=$(docker inspect \
             --format '{{.State.Running}}' buildbot)
 
-          echo "Container running: ${RUNNING}"
-
           if [ "$RUNNING" != "true" ]; then
+            echo "Container is not running."
             echo "=== Container logs ==="
             docker logs buildbot || true
             exit 0
           fi
 
           docker exec buildbot sh -lc '
-            echo "=== Buildbot master status ==="
+            echo "=== Buildbot version ==="
+            /opt/buildbot/venv/bin/buildbot --version || true
+
+            echo "=== Buildbot master service status ==="
             systemctl status buildbot-master --no-pager || true
 
             echo "=== systemd properties ==="
@@ -154,15 +156,23 @@ jobs:
               -p ExecMainStatus \
               -p MainPID || true
 
+            echo "=== systemd unit ==="
+            systemctl cat buildbot-master || true
+
             echo "=== Master journal ==="
             journalctl -u buildbot-master \
               -n 200 --no-pager || true
 
-            echo "=== Buildbot log files ==="
+            echo "=== Buildbot master logs ==="
             find /var/lib/buildbot/master \
               -maxdepth 2 \
+              -type f \
               -name "twistd.log" \
               -exec tail -n 200 {} \;
+
+            echo "=== Master PID file ==="
+            cat /var/lib/buildbot/master/twistd.pid \
+              2>/dev/null || true
 
             echo "=== Buildbot processes ==="
             ps -ef | grep -E "[b]uildbot|[t]wistd" || true
@@ -170,14 +180,9 @@ jobs:
             echo "=== SELinux status ==="
             getenforce || true
 
-            echo "=== SELinux Nginx boolean ==="
+            echo "=== SELinux Nginx network boolean ==="
             getsebool httpd_can_network_connect || true
           ' || true
-
-      - name: Run Molecule verify
-        env:
-          MOLECULE_DISTRO: ${{ matrix.image }}
-        run: molecule verify -s default
 
       - name: Destroy Molecule environment
         if: always()
