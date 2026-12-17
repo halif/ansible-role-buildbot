@@ -8,11 +8,59 @@
   become: true
   when: ansible_facts["os_family"] == "RedHat"
 
+- name: Configure PostgreSQL SCRAM password encryption on Rocky Linux
+  ansible.builtin.lineinfile:
+    path: /var/lib/pgsql/data/postgresql.conf
+    regexp: '^\s*#?\s*password_encryption\s*='
+    line: "password_encryption = 'scram-sha-256'"
+  register: _buildbot_pg_password_encryption
+  become: true
+  when: ansible_facts["os_family"] == "RedHat"
+
+- name: Configure PostgreSQL IPv4 authentication on Rocky Linux
+  community.postgresql.postgresql_pg_hba:
+    dest: /var/lib/pgsql/data/pg_hba.conf
+    contype: host
+    databases: all
+    users: all
+    source: 127.0.0.1/32
+    method: scram-sha-256
+    overwrite: false
+    sort_rules: false
+  register: _buildbot_pg_hba_ipv4
+  become: true
+  when: ansible_facts["os_family"] == "RedHat"
+
+- name: Configure PostgreSQL IPv6 authentication on Rocky Linux
+  community.postgresql.postgresql_pg_hba:
+    dest: /var/lib/pgsql/data/pg_hba.conf
+    contype: host
+    databases: all
+    users: all
+    source: ::1/128
+    method: scram-sha-256
+    overwrite: false
+    sort_rules: false
+  register: _buildbot_pg_hba_ipv6
+  become: true
+  when: ansible_facts["os_family"] == "RedHat"
+
 - name: Ensure PostgreSQL is enabled and running
   ansible.builtin.service:
     name: postgresql
     state: started
     enabled: true
+
+- name: Reload PostgreSQL after authentication configuration changes
+  ansible.builtin.service:
+    name: postgresql
+    state: reloaded
+  when:
+    - ansible_facts["os_family"] == "RedHat"
+    - >-
+      _buildbot_pg_password_encryption.changed
+      or _buildbot_pg_hba_ipv4.changed
+      or _buildbot_pg_hba_ipv6.changed
 
 - name: Create Buildbot PostgreSQL role
   community.postgresql.postgresql_user:
@@ -22,6 +70,8 @@
     state: present
   become: true
   become_user: postgres
+  environment:
+    PGOPTIONS: "-c password_encryption=scram-sha-256"
   no_log: true
 
 - name: Create Buildbot PostgreSQL database
