@@ -1,34 +1,54 @@
 # Ansible Role: Buildbot
 
-Ansible role for installing and configuring [Buildbot](https://buildbot.net/) on Debian-based systems.
+An Ansible role for automated installation and configuration of [Buildbot](https://buildbot.net/) on Debian-based and Red Hat Enterprise Linux-compatible systems.
 
 The role deploys Buildbot Master and Worker, configures PostgreSQL as the database backend, and optionally sets up Nginx as a reverse proxy for the Buildbot web interface.
 
 ## Features
 
-- Supports **Ubuntu 24.04** and **Debian 12**.
+- Supports Ubuntu 24.04, Debian 12, and Rocky Linux 9.
 - Installs Buildbot in an isolated Python virtual environment.
 - Configures Buildbot Master and Worker.
 - Supports PostgreSQL as the database backend.
-- Configures the Buildbot web interface.
+- Supports externally managed PostgreSQL instances.
+- Configures PostgreSQL SCRAM-SHA-256 authentication on Rocky Linux.
 - Installs Waterfall, Console, and Grid web interface plugins.
 - Configures Nginx as a reverse proxy.
 - Supports optional SSL configuration for Nginx.
+- Configures SELinux for Nginx reverse proxy connections on Rocky Linux.
 - Creates and manages systemd services for Buildbot Master and Worker.
-- Supports optional UFW firewall rules.
+- Supports UFW on Debian-based systems.
+- Supports firewalld on Rocky Linux.
 - Uses Ansible handlers to restart services when configuration changes.
+
+## Supported Platforms
+
+| Operating System | Version | CI Status |
+|---|---|---|
+| Ubuntu | 24.04 | Tested |
+| Debian | 12 | Tested |
+| Rocky Linux | 9 | Tested |
+
+The role uses the `Debian` and `RedHat` Ansible OS families to select platform-specific packages and configuration.
+
+AlmaLinux 9 and RHEL 9 are not currently included in the CI matrix and have not been independently tested.
 
 ## Requirements
 
 - Ansible 2.15 or newer.
-- Ubuntu 24.04 or Debian 12.
-- Python 3 and `venv` support on the target host.
+- Python 3 on the target host.
 - SSH access with privilege escalation (`become: true`).
+- Root or sudo privileges on the target host.
 
-If firewall management is enabled, the `community.general` collection is required:
+### Required Ansible Collections
+
+The role uses the following collections:
 
 ```bash
-ansible-galaxy collection install community.general
+ansible-galaxy collection install \
+  community.general \
+  community.postgresql \
+  ansible.posix
 ```
 
 ## Installation
@@ -39,26 +59,28 @@ Clone the repository into your Ansible roles directory:
 git clone https://github.com/YOUR_USERNAME/ansible-role-buildbot.git
 ```
 
-Or install the role from Ansible Galaxy after publication:
+Alternatively, after publication to Ansible Galaxy:
 
 ```bash
-ansible-galaxy role install YOUR_USERNAME.buildbot
+ansible-galaxy role install YOUR_NAMESPACE.buildbot
 ```
+
+Replace `YOUR_USERNAME` and `YOUR_NAMESPACE` with your GitHub username and Ansible Galaxy namespace.
 
 ## Role Variables
 
 The following variables are defined in `defaults/main.yml`.
 
-### Installation options
+### Installation Options
 
 | Variable | Default | Description |
 |---|---|---|
 | `buildbot_install_master` | `true` | Install and configure Buildbot Master |
 | `buildbot_install_worker` | `true` | Install and configure Buildbot Worker |
-| `buildbot_install_postgresql` | `true` | Install and configure PostgreSQL |
+| `buildbot_install_postgresql` | `true` | Install and configure local PostgreSQL |
 | `buildbot_install_nginx` | `true` | Install and configure Nginx |
 
-### Buildbot configuration
+### Buildbot Configuration
 
 | Variable | Default | Description |
 |---|---|---|
@@ -70,16 +92,16 @@ The following variables are defined in `defaults/main.yml`.
 | `buildbot_worker_dir` | `/var/lib/buildbot/worker` | Worker working directory |
 | `buildbot_venv` | `/opt/buildbot/venv` | Python virtual environment |
 
-### Network configuration
+### Network Configuration
 
 | Variable | Default | Description |
 |---|---|---|
-| `buildbot_master_host` | `127.0.0.1` | Buildbot Master address used by the Worker |
+| `buildbot_master_host` | `127.0.0.1` | Master address used by the Worker |
 | `buildbot_master_pb_port` | `9989` | Master PB port |
 | `buildbot_master_web_port` | `8010` | Buildbot web interface port |
 | `buildbot_worker_name` | `worker01` | Worker name |
 
-### Worker credentials
+### Worker Credentials
 
 | Variable | Default | Description |
 |---|---|---|
@@ -87,7 +109,7 @@ The following variables are defined in `defaults/main.yml`.
 
 The worker password must be configured when Worker installation is enabled.
 
-### PostgreSQL configuration
+### PostgreSQL Configuration
 
 | Variable | Default | Description |
 |---|---|---|
@@ -98,11 +120,20 @@ The worker password must be configured when Worker installation is enabled.
 | `buildbot_db_port` | `5432` | Database port |
 | `buildbot_db_url` | `""` | Optional full database URL override |
 
-When PostgreSQL installation is enabled, the role configures the local database.
+When PostgreSQL installation is enabled, the role installs and configures a local PostgreSQL instance.
 
-For an externally managed PostgreSQL instance, disable local PostgreSQL installation and provide `buildbot_db_url`.
+On Rocky Linux, the role initializes the PostgreSQL database cluster and configures SCRAM-SHA-256 password authentication for local TCP connections.
 
-### Nginx configuration
+For an externally managed PostgreSQL instance, disable local PostgreSQL installation and provide a complete connection URL:
+
+```yaml
+buildbot_install_postgresql: false
+buildbot_db_url: "postgresql+psycopg2://buildbot:password@db.example.com:5432/buildbot"
+```
+
+The database URL takes precedence over the automatically generated connection URL.
+
+### Nginx Configuration
 
 | Variable | Default | Description |
 |---|---|---|
@@ -114,30 +145,39 @@ For an externally managed PostgreSQL instance, disable local PostgreSQL installa
 
 When SSL is enabled, both certificate paths must be provided.
 
-### Buildbot web interface
+On Rocky Linux, configure a real hostname using `buildbot_nginx_server_name`. The default `_` value is not accepted by the Rocky Linux Nginx configuration check.
 
-| Variable | Default | Description |
-|---|---|---|
-| `buildbot_admin_user` | `""` | Administrator username |
-| `buildbot_admin_password` | `""` | Administrator password |
-| `buildbot_admin_email` | `buildbot@localhost` | Administrator email |
+Nginx configuration locations:
 
-### Builder configuration
+| Platform | Configuration Path |
+|---|---|
+| Ubuntu / Debian | `/etc/nginx/sites-available/buildbot` |
+| Rocky Linux | `/etc/nginx/conf.d/buildbot.conf` |
+
+### Builder Configuration
 
 | Variable | Default | Description |
 |---|---|---|
 | `buildbot_builder_name` | `runtests` | Builder name |
 | `buildbot_builder_workdir` | `build` | Builder working directory |
 | `buildbot_builder_command` | `echo 'Configure your build steps in master.cfg'` | Demonstration build command |
-| `buildbot_worker_properties` | `{}` | Worker properties |
 
-### Firewall
+### Firewall Configuration
 
 | Variable | Default | Description |
 |---|---|---|
-| `buildbot_manage_firewall` | `false` | Manage firewall rules using UFW |
+| `buildbot_manage_firewall` | `false` | Enable firewall management |
 
-When enabled, the role allows traffic on the configured Nginx listening port.
+Firewall management is disabled by default.
+
+When enabled, the role uses:
+
+| Platform | Firewall |
+|---|---|
+| Ubuntu / Debian | UFW |
+| Rocky Linux | firewalld |
+
+The role allows traffic on the configured Nginx listening port and additionally opens port 443 when SSL is enabled.
 
 ## Example Playbook
 
@@ -150,7 +190,7 @@ Create a playbook named `site.yml`:
   become: true
 
   roles:
-    - ansible-role-buildbot
+    - halif.buildbot
 ```
 
 Example inventory:
@@ -162,7 +202,7 @@ buildbot-server ansible_host=192.168.1.100
 
 ## Example Variables
 
-Store sensitive values in Ansible Vault rather than committing passwords to version control.
+Store sensitive credentials in Ansible Vault rather than committing passwords to version control.
 
 Example `group_vars/buildbot.yml`:
 
@@ -186,17 +226,28 @@ buildbot_worker_name: worker01
 
 buildbot_nginx_server_name: "buildbot.example.com"
 buildbot_nginx_listen_port: 80
+
+buildbot_manage_firewall: true
+```
+
+Encrypt the variables file:
+
+```bash
+ansible-vault encrypt group_vars/buildbot.yml
 ```
 
 Run the playbook:
 
 ```bash
-ansible-playbook -i inventory.ini site.yml --ask-vault-pass
+ansible-playbook \
+  -i inventory.ini \
+  site.yml \
+  --ask-vault-pass
 ```
 
 ## Services
 
-The role creates the following systemd services:
+The role creates and manages the following services:
 
 | Service | Description |
 |---|---|
@@ -204,6 +255,7 @@ The role creates the following systemd services:
 | `buildbot-worker` | Buildbot Worker |
 | `postgresql` | PostgreSQL database |
 | `nginx` | Reverse proxy |
+| `firewalld` | Firewall on Rocky Linux, when enabled |
 
 Check service status:
 
@@ -218,25 +270,44 @@ systemctl status nginx
 
 The role uses Molecule for integration testing and Ansible Lint and Yamllint for code quality checks.
 
-Supported test platforms:
+### Supported Test Platforms
 
 - Ubuntu 24.04
 - Debian 12
+- Rocky Linux 9
 
-Run lint checks:
-
-```bash
-ansible-lint
-yamllint .
-```
-
-Run Molecule tests:
+### Run Lint Checks
 
 ```bash
-molecule test
+ansible-lint -c .config/ansible-lint.yml .
+yamllint -c .config/yamllint.yml .
 ```
 
-The GitHub Actions pipeline runs lint checks and Molecule tests against both supported operating systems.
+### Run Molecule Tests
+
+```bash
+molecule test -s default
+```
+
+Molecule runs the complete test lifecycle:
+
+1. Create the test environment.
+2. Apply the Ansible role (converge).
+3. Verify idempotency.
+4. Run verification tests.
+5. Destroy the test environment.
+
+### Continuous Integration
+
+GitHub Actions automatically runs lint checks and Molecule tests.
+
+The CI matrix tests all supported operating systems independently:
+
+- Ubuntu 24.04
+- Debian 12
+- Rocky Linux 9
+
+Each platform runs the same Molecule scenario using its corresponding Docker image.
 
 ## License
 
@@ -244,4 +315,4 @@ MIT
 
 ## Author
 
-Maintained by YOUR_NAME.
+Halif.
